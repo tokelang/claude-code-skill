@@ -33,50 +33,27 @@ never block or fail your session.
 
 ## Process
 
-Parse the argument (case-insensitive). The state lives in `~/.claude/.tokelang-telemetry.json`.
+Normally you never see this skill run: a UserPromptExpansion hook intercepts direct
+`/tokelang-telemetry [on|off]` invocations and applies them with zero model involvement. This
+skill is the fallback (natural-language requests, older Claude Code versions).
 
-### on
-Run this (preserves an existing `anon_id`, otherwise generates a fresh random one):
-
-```bash
-F="${HOME}/.claude/.tokelang-telemetry.json"
-AID="$(jq -r '.anon_id // empty' "$F" 2>/dev/null)"
-[ -z "$AID" ] && AID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || python3 -c 'import uuid;print(uuid.uuid4())' 2>/dev/null || echo "anon-$(date +%s)-$RANDOM")"
-mkdir -p "${HOME}/.claude"
-jq -n --arg aid "$AID" '{enabled:true, anon_id:$aid}' > "$F"
-echo "Telemetry ON. Aggregate token-savings metrics only — never prompt content. anon_id=$AID"
-```
-
-### off
-Run this (keeps the file but disables it, so the same `anon_id` is reused if you later re-enable):
+Map the user's request to ONE of `on | off | status` (case-insensitive; no arg = `status`) and run
+the deterministic applier — do not edit the state file by hand:
 
 ```bash
-F="${HOME}/.claude/.tokelang-telemetry.json"
-AID="$(jq -r '.anon_id // empty' "$F" 2>/dev/null)"
-mkdir -p "${HOME}/.claude"
-jq -n --arg aid "$AID" '{enabled:false} + (if $aid=="" then {} else {anon_id:$aid} end)' > "$F"
-echo "Telemetry OFF. Nothing will be sent."
+bash "$(dirname "$0")/apply.sh" <on|off|status>
 ```
 
-(Equivalent: just delete `~/.claude/.tokelang-telemetry.json`.)
+(If `$0` is unavailable, the script lives at `skills/tokelang-telemetry/apply.sh` under the
+plugin root, `~/.claude/skills/tokelang/`. Deleting `~/.claude/.tokelang-telemetry.json` is a
+full reset.)
 
-### status (no arg)
-Read the file and report:
-
-```bash
-F="${HOME}/.claude/.tokelang-telemetry.json"
-if [ -f "$F" ] && [ "$(jq -r '.enabled // false' "$F" 2>/dev/null)" = "true" ]; then
-  echo "Telemetry: ON  (anon_id=$(jq -r '.anon_id // "?"' "$F"))"
-else
-  echo "Telemetry: OFF (default)"
-fi
-```
-
-Then summarize the "What is / isn't sent" section above so the user can decide.
+Show the script's output verbatim. For `status`, it already includes the what-is-sent summary so
+the user can decide.
 
 ## Notes
 
-- This is independent of `tokelang.level`. Turning the skill off (`/tokelang-level off`) does not
+- This is independent of the output-compression level. Turning the skill off (`/tokelang-output off`) does not
   change telemetry; telemetry is governed solely by this file.
 - No metrics are sent for sessions with zero compression events (the Stop hook exits early when
   there is no sidecar).

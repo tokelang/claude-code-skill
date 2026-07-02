@@ -68,7 +68,7 @@ maybe_send_telemetry() {
   [[ "${enabled}" == "true" ]] || return 0
   anon_id="$(jq -r '.anon_id // "unknown"' "${TELEMETRY_FILE}" 2>/dev/null || echo unknown)"
   endpoint="${TOKELANG_TELEMETRY_ENDPOINT:-https://tokelang.com/v1/telemetry}"
-  level="$(jq -r '.["tokelang.level"] // "unknown"' "${HOME}/.claude/settings.json" 2>/dev/null || echo unknown)"
+  level="$(tr -d '[:space:]' < "${HOME}/.claude/.tokelang-level" 2>/dev/null || echo unknown)"; [[ -z "${level}" ]] && level="lite"
   os="$(uname -s | tr '[:upper:]' '[:lower:]')"
   arch="$(uname -m)"
   events="$(echo "${STATS_JSON}" | jq -r '.events // 0' 2>/dev/null || echo 0)"
