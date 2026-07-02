@@ -15,6 +15,9 @@
 # matchers are full-string anchored against the NAMESPACED name (a bare "tokelang-output" matcher
 # never fires), and in-script dispatch stays correct under every matcher semantic.
 #
+# Handled zero-token: tokelang-output (set/status), tokelang-stats, tokelang-router
+# (status/on/off/enable/disable/set/preset), tokelang-telemetry (on/off/status).
+#
 # SAFETY / non-regression: on any parse failure, unknown args, missing script, or script error,
 # emit `{}` and do nothing — the normal skill then handles the command as before. The worst case
 # is identical to not having this hook.
@@ -75,6 +78,30 @@ case "${BASE}" in
     ;;
   tokelang-stats)
     CLAUDE_SESSION_ID="${SID}" run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-stats/stats.sh"
+    ;;
+  tokelang-router)
+    read -r -a RA <<<"${ARGS}" || true
+    SUB="$(echo "${RA[0]:-status}" | tr '[:upper:]' '[:lower:]')"
+    case "${SUB}" in
+      status | on | off | enable | disable | set | preset)
+        # apply.sh validates keys/values itself; on any error it exits nonzero -> passthrough
+        run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-router/apply.sh" "${SUB}" "${RA[@]:1}"
+        ;;
+      *)
+        passthrough   # free-text request -> let the skill map it to a subcommand
+        ;;
+    esac
+    ;;
+  tokelang-telemetry)
+    SUB="$(awk '{print tolower($1)}' <<<"${ARGS}")"
+    case "${SUB}" in
+      "" | on | off | status)
+        run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-telemetry/apply.sh" ${SUB:+"${SUB}"}
+        ;;
+      *)
+        passthrough
+        ;;
+    esac
     ;;
   *)
     passthrough

@@ -95,7 +95,8 @@ apply_all() {
 status() {
   ensure_config
   local agent; agent="$(jq -r '.agent // "(none)"' "${SETTINGS}" 2>/dev/null || echo '(none)')"
-  local level; level="$(tr -d '[:space:]' < "${HOME}/.claude/.tokelang-level" 2>/dev/null || echo lite)"; [[ -z "${level}" ]] && level="lite"
+  local level="lite"
+  [[ -f "${HOME}/.claude/.tokelang-level" ]] && level="$(tr -d '[:space:]' < "${HOME}/.claude/.tokelang-level" 2>/dev/null || echo lite)"; [[ -z "${level}" ]] && level="lite"
   echo "tokelang-router config (${CONFIG}):"
   jq -r '"  enabled        : \(.enabled)\n  router_model   : \(.router_model)\n  router_effort  : \(.router_effort // "medium")\n  routing        : \(.routing // "fixed")\n  worker_model   : \(.worker_model)\n  worker_effort  : \(.worker_effort)\n  worker_max_turns: \(.worker_max_turns // "(unset)")"' "${CONFIG}"
   echo "  session agent  : ${agent}   (settings.json .agent)"
