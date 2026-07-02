@@ -10,6 +10,17 @@
         ]
       }
     ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "tokelang-output",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/expansion.sh\""
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Task",
