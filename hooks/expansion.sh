@@ -1,54 +1,84 @@
 #!/usr/bin/env bash
-# Tokelang UserPromptExpansion hook — makes /tokelang-output behave like a native /model-style
-# command: intercept the slash command BEFORE it expands into a prompt, set the level via the
-# deterministic applier, show the result to the user, and BLOCK the expansion so the model is never
-# invoked (zero tokens).
+# Tokelang UserPromptExpansion hook — makes the deterministic tokelang commands behave like native
+# /model-style commands: intercept the slash command BEFORE it expands into a prompt, run the
+# matching deterministic script, show the result to the user, and BLOCK the expansion so the model
+# is never invoked (zero tokens).
 #
-# SAFETY / non-regression: if this hook can't confidently parse a `/tokelang-output <off|lite|full>`
-# invocation, it emits `{}` and does nothing — the normal skill then handles the command as before.
-# So the worst case is identical to not having this hook.
+# Event schema (verified live on Claude Code 2.1.198):
+#   { "hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command",
+#     "command_name": "tokelang:tokelang-output",   <- ALWAYS plugin-namespaced, even when the
+#     "command_args": "full",                          user types the flat /tokelang-output form
+#     "command_source": "plugin",
+#     "prompt": "/tokelang:tokelang-output full", "session_id": "...", ... }
 #
-# Reads stdin: the UserPromptExpansion event JSON (schema not fully documented — we scan the raw
-# text robustly and also log it for inspection).
-# Writes stdout: JSON. On a handled command: block + show result. Otherwise: {}.
+# This hook is registered WITHOUT a matcher and dispatches on command_name itself: hooks.json
+# matchers are full-string anchored against the NAMESPACED name (a bare "tokelang-output" matcher
+# never fires), and in-script dispatch stays correct under every matcher semantic.
+#
+# SAFETY / non-regression: on any parse failure, unknown args, missing script, or script error,
+# emit `{}` and do nothing — the normal skill then handles the command as before. The worst case
+# is identical to not having this hook.
 
 set -euo pipefail
 
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
-APPLY="${PLUGIN_ROOT}/skills/tokelang-output/apply.sh"
 DEBUG="${HOME}/.claude/.tokelang-expansion-debug.json"
 
 STDIN_JSON="$(cat)"
 
-# Log the raw event so we can confirm the real schema from a live run (overwrite each time; no PII
-# beyond the command the user just typed).
+# Log the raw event (overwrite each time) — this is how an install is validated: if this file is
+# absent after running a /tokelang-* command, the hook is not firing.
 { printf '%s\n' "${STDIN_JSON}"; } > "${DEBUG}" 2>/dev/null || true
 
-# Robustly extract "/tokelang-output <level>" from anywhere in the event text, regardless of which
-# field carries the command. Matches: tokelang-output off|lite|full (case-insensitive).
-LEVEL="$(printf '%s' "${STDIN_JSON}" \
-  | grep -oiE "tokelang-output[[:space:]\"':]+(off|lite|full)" \
-  | grep -oiE "(off|lite|full)" | tail -1 | tr '[:upper:]' '[:lower:]' || true)"
+passthrough() { echo '{}'; exit 0; }
 
-# No parseable level (e.g. bare `/tokelang-output` status view, or not our command) → do nothing,
-# let the skill handle it normally.
-if [[ -z "${LEVEL}" ]]; then
-  echo '{}'
-  exit 0
-fi
+command -v jq >/dev/null 2>&1 || passthrough
 
-# Deterministically apply it (writes ~/.claude/.tokelang-level; no model, no engine call).
-RESULT="$(bash "${APPLY}" "${LEVEL}" 2>&1 || echo "tokelang-output: failed to set ${LEVEL}")"
+NAME="$(jq -r '.command_name // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
+ARGS="$(jq -r '.command_args // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
+SID="$(jq -r '.session_id // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
+BASE="${NAME##*:}"   # strip the plugin namespace: tokelang:tokelang-output -> tokelang-output
 
 # Block the expansion (no model turn) and show the result to the user.
-# We set several user-facing / blocking fields because the exact display path for this event is not
-# fully documented; the redundant ones are harmless and the live run tells us which one renders.
-jq -n --arg msg "${RESULT}" '{
-  decision: "block",
-  reason: $msg,
-  continue: false,
-  stopReason: $msg,
-  systemMessage: $msg,
-  suppressOutput: true,
-  hookSpecificOutput: { hookEventName: "UserPromptExpansion" }
-}'
+# `reason` is what the TUI renders on a blocked expansion (verified 2.1.198: without it the user
+# sees a bare "Blocked by hook"); systemMessage is kept as insurance for other display paths.
+block() {
+  jq -n --arg msg "$1" '{
+    decision: "block",
+    reason: $msg,
+    systemMessage: $msg,
+    suppressOutput: true,
+    hookSpecificOutput: { hookEventName: "UserPromptExpansion" }
+  }'
+  exit 0
+}
+
+run_or_passthrough() {
+  # $@ = script + args. Blocks with the script output on success; passes through on any failure.
+  local out
+  [[ -f "$1" ]] || passthrough
+  if out="$(bash "$@" 2>&1)"; then block "${out}"; else passthrough; fi
+}
+
+case "${BASE}" in
+  tokelang-output)
+    LEVEL="$(awk '{print tolower($1)}' <<<"${ARGS}")"
+    case "${LEVEL}" in
+      "" | off | lite | full | 1 | 2 | 3)
+        # bare = status view; otherwise set the level. Both fully deterministic.
+        run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-output/apply.sh" ${LEVEL:+"${LEVEL}"}
+        ;;
+      *)
+        passthrough   # unrecognized args (e.g. a free-text question) -> let the skill handle it
+        ;;
+    esac
+    ;;
+  tokelang-stats)
+    CLAUDE_SESSION_ID="${SID}" run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-stats/stats.sh"
+    ;;
+  *)
+    passthrough
+    ;;
+esac
+
+passthrough

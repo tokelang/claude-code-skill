@@ -12,7 +12,6 @@
     ],
     "UserPromptExpansion": [
       {
-        "matcher": "tokelang-output",
         "hooks": [
           {
             "type": "command",
