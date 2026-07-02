@@ -29,8 +29,9 @@ Per project (default for every session in this repo) — add to `.claude/setting
 
 Launch `claude` normally (no `--agent`), or remove the `"agent"` key from settings.json.
 
-The `tokelang.level` setting independently controls the deterministic Task-prompt compression hook
-(`pre-tool-use.sh`); keep it at `2` so router→worker briefs get folded for free.
+The output-compression level (`/tokelang-output`, stored in `~/.claude/.tokelang-level`) independently
+controls the deterministic Task-prompt compression hook (`pre-tool-use.sh`); keep it at `lite` or
+`full` so router→worker briefs get folded for free.
 
 ## Configure (`/tokelang-router`)
 

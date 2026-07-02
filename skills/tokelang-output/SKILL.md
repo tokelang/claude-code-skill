@@ -9,30 +9,22 @@ description: >
 
 # /tokelang-output — the output-compression dial
 
-`/tokelang-output <level>` sets one dial for all of the skill's automatic compression. It persists in
-`~/.claude/settings.json` under `"tokelang.level"`.
+When invoked, translate the user's request into **exactly one** call to the applier script, run it,
+and show its output verbatim (it prints the resulting state). Do **not** edit any settings files
+yourself — the script does it deterministically.
 
-## Trigger
+Applier: `bash "${CLAUDE_PLUGIN_ROOT}/skills/tokelang-output/apply.sh" <arg>`
 
-- `/tokelang-output off` — loaded but inert (no compression, no style nudge)
-- `/tokelang-output lite` — **default.** Gentle: folds web tool results + subagent briefs at a
-  conservative (high-recall) depth, and nudges the model to answer concisely
-- `/tokelang-output full` — aggressive: deeper compression + a terser output style
-- `/tokelang-output` (no argument) — show the current level and what's on
-- Natural language: "turn tokelang down/off", "compress output harder" → map to the nearest level
+## Map the request → argument
 
-## Process
+| User says (examples) | Run |
+|---|---|
+| "status", "show level", no args | `apply.sh` (no argument) |
+| "off", "disable", "turn it off", "stop compressing" | `apply.sh off` |
+| "lite", "gentle", "turn it down", "default" | `apply.sh lite` |
+| "full", "aggressive", "max", "compress harder" | `apply.sh full` |
 
-1. Parse the argument to one of `off` / `lite` / `full` (case-insensitive). Anything else → print usage.
-2. Read `~/.claude/settings.json`, set `"tokelang.level"` to that value, save.
-3. Confirm, e.g.:
-   ```
-   Tokelang output: lite → full.
-     Web tool results:  compressed (default mode)
-     Subagent briefs:   compressed (default mode)
-     Output style:      terse
-   ```
-   The hooks read this on their next fire — no restart needed.
+Valid levels: `off lite full`. Anything else → the script prints usage; relay it.
 
 ## What each level does
 
@@ -45,6 +37,13 @@ description: >
 Read/Edit/Bash/Grep tool results are **never** touched (code, logs, and data are correctness-critical).
 The skill does **not** compress the prompts you type — Claude Code's hooks can't rewrite user input.
 
+## How it persists (why it's a dotfile, not settings.json)
+
+The level lives in `~/.claude/.tokelang-level` (a one-word file), **not** in `~/.claude/settings.json`.
+Claude Code validates settings.json against a schema and rejects unknown keys like `tokelang.level`,
+so the dial writes its own file instead. The hooks read the same file. Takes effect on the hooks' next
+fire — no restart needed.
+
 ## Why compress
 
 Compressed context saves tokens **and** helps the model reason: Hakim 2026
@@ -56,7 +55,7 @@ up to 26 points. The verbose English around a request is a parsing tax; strippin
 Every fold passes a semantic validator before it replaces the original: content-recall floor plus hard
 zones that are never rewritten — negations (`not`, `never`, `only`), numbers/thresholds, code blocks,
 URLs, file paths, regex, quoted strings, contract vocabulary (`shall`, `must`). If a candidate fails,
-the **original passes through unchanged**. Tokelang never compresses past what the model can still use.
+the **original passes through unchanged**.
 
 ## Related commands
 

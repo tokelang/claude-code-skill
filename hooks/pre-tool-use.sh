@@ -19,10 +19,11 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")
 SETTINGS_FILE="${HOME}/.claude/settings.json"
 CLI_BIN="${PLUGIN_ROOT}/bin/tokelang-cli-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
 
+# Level lives in a dedicated dotfile — NOT settings.json (unknown keys are rejected there).
+LEVEL_FILE="${HOME}/.claude/.tokelang-level"
 LEVEL="lite"
-if [[ -f "${SETTINGS_FILE}" ]]; then
-  LEVEL="$(jq -r '.["tokelang.level"] // "lite"' "${SETTINGS_FILE}" 2>/dev/null || echo "lite")"
-fi
+[[ -f "${LEVEL_FILE}" ]] && LEVEL="$(tr -d '[:space:]' < "${LEVEL_FILE}" 2>/dev/null || echo lite)"
+[[ -z "${LEVEL}" ]] && LEVEL="lite"
 # Legacy numeric levels (pre-1.0.1): 1/2 → lite, 3 → full
 case "${LEVEL}" in 1|2) LEVEL="lite" ;; 3) LEVEL="full" ;; esac
 

@@ -52,7 +52,7 @@ You see:     model's response
 | Usage metrics (opt-in) | `/tokelang-telemetry on` / `off` — **off by default**; aggregate counts only, never content |
 | Uninstall skill | `rm -rf ~/.claude/skills/tokelang` |
 
-Skill settings persist in `~/.claude/settings.json` under `"tokelang.level"`.
+The compression level persists in `~/.claude/.tokelang-level` (a one-word file), set via `/tokelang-output`.
 
 ## Cost router (optional, off by default)
 
