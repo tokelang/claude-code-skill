@@ -2,74 +2,48 @@
 name: tokelang-stats
 description: >
   Show savings for the current session — tokens compressed, % reduction, and an approximate
-  dollar figure at Anthropic's published input rate. Reads this session's local sidecar via
-  the bundled CLI; no network call. Counts only what the skill compresses (Task subagent
-  prompts + WebFetch/Search tool results).
-  Trigger: /tokelang-stats
+  dollar figure at the model's published input rate. Runs a deterministic local script (no model
+  computation, no network). Counts only what the skill compresses (Task subagent prompts +
+  WebFetch/Search tool results). Trigger: /tokelang-stats
 ---
 
-# Session savings stats
+# /tokelang-stats — session savings
 
-Reports what Tokelang has saved you in the current Claude Code session.
+When invoked, run the reporter script **once** and show its output verbatim. Do **not** compute or
+format anything yourself — the script resolves the session sidecar, runs the bundled CLI, and prints
+the summary.
 
-## Trigger
-
-- `/tokelang-stats` — explicit
-- "show tokelang savings" — natural language
-
-## Process
-
-1. Resolve the current session id (Claude Code supplies it to the hooks; the sidecar is named for it).
-
-2. Run the bundled CLI over this session's sidecar — the file the hooks append a
-   `surface,orig_tokens,comp_tokens,unix_ts` line to on every compression event:
-   ```bash
-   "${CLAUDE_PLUGIN_ROOT}/bin/tokelang-cli" stats --transcript ~/.claude/.tokelang-session-<session_id>
-   ```
-   It emits JSON: `{events, original_tokens, compressed_tokens, tokens_saved, pct_saved}`. All token
-   counts are real cl100k (computed in-process; no network).
-
-3. Convert `tokens_saved` to an approximate dollar figure at the model's published input rate
-   (e.g. Sonnet 4.6 input $3/MTok) for display.
-
-4. Print summary:
-   ```
-   Tokelang — this session
-   Compression events:    14   (subagent prompts + tool results)
-   Input tokens saved:    4,287 (32% reduction)
-   Estimated $ saved:     ~$0.013 (input $3/MTok)
-   ```
-
-> **Counted:** Task subagent prompts (PreToolUse) and WebFetch/WebSearch tool results (PostToolUse, via
-> `updatedToolOutput`).
-> **Not counted** (be honest about scope): per-turn user input — the plugin can't rewrite it (that
-> needs the separate proxy); **Read/Edit/Bash/Grep tool results** — deliberately not compressed
-> (code/logs/data are correctness-critical); and model output — never post-processed. Stats reflect
-> only what the skill actually compresses.
-
-## Lifetime stats (statusline)
-
-The statusline shows **lifetime** cumulative savings across all your Claude Code sessions — different from this command which shows current-session only. Lifetime stats live in `~/.claude/.tokelang-lifetime.json` and update on every `Stop` hook.
-
-## Why both per-session AND lifetime?
-
-- Per-session — useful when debugging "did Tokelang actually compress my last turn?"
-- Lifetime — useful when justifying ROI ("$X.XX saved last month")
-
-## What this command does NOT do
-
-- Phone home (everything is computed locally from `$CLAUDE_TRANSCRIPT_PATH`)
-- Include the hosted API's compression stats (separate product)
-- Predict future savings (no forecasting)
-
-## Example
-
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/skills/tokelang-stats/stats.sh"
 ```
-> /tokelang-stats
 
+Triggers: `/tokelang-stats`, or "show tokelang savings".
+
+Example output:
+```
 Tokelang — this session
-Compression events:    9   (subagent prompts + tool results)
-Input tokens saved:    1,840 / 5,210 (35%)
-Estimated $ saved:     ~$0.006 (input $3/MTok)
-Lifetime savings:      tracked in ~/.claude/.tokelang-lifetime.json (shown in the statusline)
+  Compression events:  9   (subagent prompts + tool results)
+  Input tokens saved:  1,840 / 5,210 (35%)
+  Estimated $ saved:   ~$0.0055  (input $3/MTok)
+  Lifetime:            48,210 tok across 12 sessions (~$0.14)
 ```
+
+## How it resolves "this session"
+
+A skill (unlike a hook) does not receive the Claude Code session id, so the script picks the
+most-recently-written sidecar `~/.claude/.tokelang-session-*` (the one the hooks have been appending
+to this session), or `$CLAUDE_SESSION_ID` if the harness exposes it. If nothing has been compressed
+yet this session, it says so and still shows lifetime totals.
+
+## What's counted
+
+> **Counted:** Task subagent prompts (PreToolUse) and WebFetch/WebSearch tool results (PostToolUse).
+> **Not counted:** per-turn user input (the plugin can't rewrite it — that needs the separate proxy);
+> Read/Edit/Bash/Grep tool results (deliberately not compressed — code/logs/data are correctness-critical);
+> model output (never post-processed). Numbers are real cl100k from the bundled CLI; nothing is sent
+> anywhere.
+
+## Lifetime vs per-session
+
+Per-session comes from this session's sidecar. **Lifetime** (cumulative across all sessions) lives in
+`~/.claude/.tokelang-lifetime.json`, updated by the `Stop` hook, and is also shown in the statusline.
