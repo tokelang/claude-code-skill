@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Tokelang UserPromptSubmit hook — inject the output-style directive on EVERY prompt.
-# Replaces the one-shot SessionStart injection: a single session-start nudge can scroll out of the
-# context window or be forgotten over a long session (Caveman injects per-turn for exactly this
-# reason). Re-injecting a tiny directive alongside each prompt keeps it reliably in force.
+# Tokelang UserPromptSubmit hook — re-inject a TINY style reminder tag on every prompt.
+# The full style definition is shipped once by session-start.sh (and refreshed on compaction). This
+# hook only re-sends a ~3-token tag each turn so the model doesn't forget the style, without paying
+# the full-text cost per turn. The tag matches the one the SessionStart definition told the model to
+# expect. off → inject nothing.
 #
-# The injected text is instructions ONLY — no "Tokelang is active", no level name, no off-switch
-# reminder. Smaller = fewer tokens per turn.
-#
-# Reads stdin: the UserPromptSubmit event JSON (unused; consumed to avoid SIGPIPE).
-# Writes stdout: { hookSpecificOutput: { additionalContext: "<directive>" } }, or {} when off.
+# Reads stdin: UserPromptSubmit event JSON (unused; consumed to avoid SIGPIPE).
+# Writes stdout: { hookSpecificOutput: { additionalContext: "<tag>" } }, or {} when off.
 
 set -euo pipefail
 
@@ -21,12 +19,9 @@ case "${LEVEL}" in 1|2) LEVEL="lite" ;; 3) LEVEL="full" ;; esac   # legacy numer
 cat >/dev/null 2>&1 || true   # consume the event JSON
 
 case "${LEVEL}" in
-  off)
-    echo '{}'; exit 0 ;;
-  full)
-    STYLE="Be terse: fragments ok, drop articles where unambiguous, prefer bullets/key:value over prose. Keep code and quotes verbatim." ;;
-  *)
-    STYLE="Be concise: answer first, drop filler, hedges, and pleasantries." ;;
+  off)  echo '{}'; exit 0 ;;
+  full) TAG="[style: terse]" ;;
+  *)    TAG="[style: concise]" ;;
 esac
 
-jq -n --arg s "${STYLE}" '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $s}}'
+jq -n --arg s "${TAG}" '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $s}}'
