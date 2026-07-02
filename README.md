@@ -12,7 +12,7 @@ The skill compresses tokens at the surfaces Claude Code's plugin hooks can actua
 
 - **Subagent invocations** (PreToolUse hook) — Task-tool prompt bodies.
 - **Tool results** (PostToolUse hook) — WebFetch / WebSearch output folded before it enters context. Code, diffs, and command output are never touched.
-- **Output style** (SessionStart hook) — nudges the model to answer briefly.
+- **Output style** (UserPromptSubmit hook) — a tiny directive re-injected on **every prompt** so it stays in force, nudging the model to answer briefly.
 
 All three are controlled by one dial: **`/tokelang-output off｜lite｜full`** (default `lite`). It also ships an optional **cost router** (cheap-router / expensive-worker) — see below.
 
@@ -29,7 +29,7 @@ Installs to `~/.claude/skills/tokelang/` — downloads the matching engine binar
 ## What runs where
 
 ```
-              ── SessionStart hook: output style guide injected ("respond concisely")
+              ── UserPromptSubmit hook: tiny style directive injected every prompt ("be concise")
               ── PreToolUse hook (Task): subagent prompt compressed before the subagent sees it
               ── PostToolUse hook (WebFetch/WebSearch): tool result folded before it enters context
               │
