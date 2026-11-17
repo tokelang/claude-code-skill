@@ -1,7 +1,7 @@
 {
   "name": "tokelang",
-  "version": "1.0.1",
-  "description": "Compress subagent prompts, WebFetch/WebSearch tool results, and output verbosity in your Claude Code session — locally, validator-gated, via one dial (/tokelang-output off|lite|full). Plus an optional cheap-router/expensive-worker cost router. Apache 2.0 open source.",
+  "version": "1.1.0",
+  "description": "See where your Claude Code tokens and money go (per-model billed usage from your own session transcripts), set how concise replies are, and optionally route work through a cheap router and an expensive worker. Local shell scripts only; nothing is compressed or rewritten. Apache 2.0.",
   "author": {
     "name": "Tokelang",
     "email": "hello@tokelang.com",
@@ -12,10 +12,11 @@
   "license": "Apache-2.0",
   "keywords": [
     "tokens",
-    "compression",
-    "context",
-    "prompt-engineering",
-    "cost-reduction",
+    "cost",
+    "usage",
+    "meter",
+    "subagents",
+    "routing",
     "brevity"
   ]
 }

@@ -1,49 +1,47 @@
 ---
 name: tokelang-stats
 description: >
-  Show savings for the current session — tokens compressed, % reduction, and an approximate
-  dollar figure at the model's published input rate. Runs a deterministic local script (no model
-  computation, no network). Counts only what the skill compresses (Task subagent prompts +
-  WebFetch/Search tool results). Trigger: /tokelang-stats
+  Show where this Claude Code session's tokens and money went: billed tokens per model (fresh input,
+  cache writes, cache reads, output), cost at Anthropic list prices, the share of each slice, subagent
+  share, and a lifetime total. Reads the usage the API already reported in the session transcript; no
+  model computation, no network. Trigger: /tokelang-stats
 ---
 
-# /tokelang-stats — session savings
+# /tokelang-stats — the session meter
 
-When invoked, run the reporter script **once** and show its output verbatim. Do **not** compute or
-format anything yourself — the script resolves the session sidecar, runs the bundled CLI, and prints
-the summary.
+When invoked, run the meter **once** and show its output verbatim. Do **not** compute or reformat
+anything yourself.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/tokelang-stats/stats.sh"
 ```
 
-Triggers: `/tokelang-stats`, or "show tokelang savings".
+Normally this never reaches you: a UserPromptExpansion hook runs the script for `/tokelang-stats` with
+zero model turns. This skill is the fallback.
 
 Example output:
 ```
-Tokelang — this session
-  Compression events:  9   (subagent prompts + tool results)
-  Input tokens saved:  1,840 / 5,210 (35%)
-  Estimated $ saved:   ~$0.0055  (input $3/MTok)
-  Lifetime:            48,210 tok across 12 sessions (~$0.14)
+Tokelang meter — this session
+  Billed usage the API reported, priced at Anthropic list prices. On a subscription this is
+  what the usage would cost on the API, not what you pay.
+
+  model                calls  fresh in  cache write  cache read   output      cost
+  claude-opus-5           33        62        73.3k       2.68M    20.3k     $2.58
+  claude-sonnet-5         29      1.2k       130.4k       1.89M    21.4k     $0.97
+  total                   62                                                 $3.55
+
+  Where the money went: cache reads 48% · cache writes 31% · output 20% · fresh input 0%
+  Subagents: 1 run, $0.72 of the total
+  Biggest slice is re-reading context. Shorter sessions (/clear between tasks) or delegating big reads to a subagent cut it.
 ```
 
-## How it resolves "this session"
+## Where the numbers come from
 
-A skill (unlike a hook) does not receive the Claude Code session id, so the script picks the
-most-recently-written sidecar `~/.claude/.tokelang-session-*` (the one the hooks have been appending
-to this session), or `$CLAUDE_SESSION_ID` if the harness exposes it. If nothing has been compressed
-yet this session, it says so and still shows lifetime totals.
+Claude Code writes every API response's `usage` into the session transcript
+(`~/.claude/projects/<project>/<session>.jsonl`, subagents under `<session>/subagents/`). The meter sums
+those, counting each request once, and prices them: cache writes at 1.25x (5-minute) or 2x (1-hour) the
+input price, cache reads at 0.1x. Models without a list price on file are shown but not priced.
 
-## What's counted
-
-> **Counted:** Task subagent prompts (PreToolUse) and WebFetch/WebSearch tool results (PostToolUse).
-> **Not counted:** per-turn user input (the plugin can't rewrite it — that needs the separate proxy);
-> Read/Edit/Bash/Grep tool results (deliberately not compressed — code/logs/data are correctness-critical);
-> model output (never post-processed). Numbers are real cl100k from the bundled CLI; nothing is sent
-> anywhere.
-
-## Lifetime vs per-session
-
-Per-session comes from this session's sidecar. **Lifetime** (cumulative across all sessions) lives in
-`~/.claude/.tokelang-lifetime.json`, updated by the `Stop` hook, and is also shown in the statusline.
+"This session" is the transcript for `$CLAUDE_SESSION_ID` when the hook supplies it, otherwise the most
+recently written transcript. Lifetime totals come from finished sessions, recorded locally by the
+SessionEnd hook in `~/.claude/.tokelang-meter-history.jsonl`. Nothing is sent anywhere.

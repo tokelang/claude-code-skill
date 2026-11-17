@@ -40,6 +40,7 @@ command -v jq >/dev/null 2>&1 || passthrough
 NAME="$(jq -r '.command_name // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
 ARGS="$(jq -r '.command_args // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
 SID="$(jq -r '.session_id // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
+TP="$(jq -r '.transcript_path // ""' <<<"${STDIN_JSON}" 2>/dev/null || true)"
 BASE="${NAME##*:}"   # strip the plugin namespace: tokelang:tokelang-output -> tokelang-output
 
 # Block the expansion (no model turn) and show the result to the user.
@@ -77,7 +78,7 @@ case "${BASE}" in
     esac
     ;;
   tokelang-stats)
-    CLAUDE_SESSION_ID="${SID}" run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-stats/stats.sh"
+    CLAUDE_SESSION_ID="${SID}" run_or_passthrough "${PLUGIN_ROOT}/skills/tokelang-stats/stats.sh" ${TP:+"${TP}"}
     ;;
   tokelang-router)
     read -r -a RA <<<"${ARGS}" || true

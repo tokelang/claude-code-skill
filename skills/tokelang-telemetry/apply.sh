@@ -10,9 +10,9 @@ set -euo pipefail
 F="${HOME}/.claude/.tokelang-telemetry.json"
 
 what_sent() {
-  echo "  When ON, one aggregate ping per session: schema/CLI version, level, coarse OS/arch,"
-  echo "  session + lifetime tokens_saved counts, random anon_id. Never prompt content, paths,"
-  echo "  or session ids. Endpoint: https://tokelang.com/v1/telemetry"
+  echo "  When ON, one ping per finished session: plugin version, output level, router on/off,"
+  echo "  coarse OS/arch, session count, random anon_id. Never content, paths, session ids,"
+  echo "  costs or token counts. Endpoint: https://tokelang.com/v1/telemetry"
 }
 
 cmd="$(echo "${1:-status}" | tr '[:upper:]' '[:lower:]')"
@@ -22,7 +22,7 @@ case "${cmd}" in
     [[ -z "${AID}" ]] && AID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || python3 -c 'import uuid;print(uuid.uuid4())' 2>/dev/null || echo "anon-$(date +%s)-${RANDOM}")"
     mkdir -p "${HOME}/.claude"
     jq -n --arg aid "${AID}" '{enabled:true, anon_id:$aid}' > "${F}"
-    echo "Telemetry ON. Aggregate token-savings metrics only — never prompt content. anon_id=${AID}"
+    echo "Telemetry ON. One session-count ping per finished session — never content. anon_id=${AID}"
     ;;
   off)
     AID="$(jq -r '.anon_id // empty' "${F}" 2>/dev/null || true)"

@@ -32,32 +32,21 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Task",
+        "matcher": "Agent|Task",
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.sh\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/router-guard.sh\""
           }
         ]
       }
     ],
-    "PostToolUse": [
-      {
-        "matcher": "WebFetch|WebSearch",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-use.sh\""
-          }
-        ]
-      }
-    ],
-    "Stop": [
+    "SessionEnd": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-end.sh\""
           }
         ]
       }

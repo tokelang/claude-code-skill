@@ -41,8 +41,10 @@ Valid models: `haiku sonnet opus fable inherit`. Valid effort: `low medium high 
 ## Routing mode (fixed vs dynamic)
 - **fixed** (default) — the worker always runs on `worker-model`. Predictable cost.
 - **dynamic** — the router picks the worker model per task (routine→sonnet, hard→opus; trivial it
-  handles itself). Bigger savings, but routing quality matters — validate in dogfood before trusting
-  it on hard work. Takes effect on the **next worker spawn** (no relaunch).
+  handles itself). Bigger savings, but its mis-routing rate has not been measured yet. Takes effect on
+  the **next worker spawn** (no relaunch).
+
+Under `fixed`, a PreToolUse guard rejects any worker spawn that tries to override the model.
 
 ## Per-turn override (no config needed — tell the user this exists)
 - Prefix a message with **`!worker`** to force-delegate that turn to the worker, or **`!direct`** to
@@ -59,4 +61,4 @@ Valid models: `haiku sonnet opus fable inherit`. Valid effort: `low medium high 
 ## Notes
 - There is **no context-window knob** — the model fixes the window (200K). The real cost levers are
   `worker-max-turns` (caps the worker loop) and the router's curation discipline (keep briefs small).
-- Keep `/tokelang-output` at `lite` or `full` (not `off`) so router→worker briefs get compressed by the Task hook.
+- Check what a session actually cost with `/tokelang-stats`.
