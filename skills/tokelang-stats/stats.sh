@@ -6,7 +6,8 @@
 # estimated from text and nothing leaves the machine.
 #
 # Usage: stats.sh [--json] [transcript.jsonl]
-#   --json  print one line of totals ({calls, cost_usd, tokens}) instead of the table
+#   --json  print one line of totals instead of the table: calls, cost_usd, tokens, per-slice
+#           tokens, subagent_runs and primary_model (the model with the largest cost share)
 #   With no argument: $CLAUDE_SESSION_ID's transcript if set, else the most recently written one.
 # Env:   TOKELANG_METER_HISTORY  lifetime file (default ~/.claude/.tokelang-meter-history.jsonl)
 
@@ -77,10 +78,15 @@ ROWS="$(jq -R -c --argjson prices "${PRICES}" '
 ' "${FILES[@]}" | jq -s -c 'unique_by(.id)')"
 
 if [[ "${JSON}" == 1 ]]; then
-  jq -c 'map(. + {cost: (if .price == null then 0 else
+  jq -c --argjson nsub "$(( ${#FILES[@]} - 1 ))" 'map(. + {cost: (if .price == null then 0 else
       ((.fresh + 1.25 * .w5 + 2 * .w1 + 0.1 * .read) * .price[0] + .out * .price[1]) / 1000000 end)})
     | {calls: length, cost_usd: ((map(.cost) | add // 0) * 10000 | round / 10000),
-       tokens: (map(.fresh + .w5 + .w1 + .read + .out) | add // 0)}' <<<"${ROWS}"
+       tokens: (map(.fresh + .w5 + .w1 + .read + .out) | add // 0),
+       input_tokens: (map(.fresh) | add // 0), cache_write_tokens: (map(.w5 + .w1) | add // 0),
+       cache_read_tokens: (map(.read) | add // 0), output_tokens: (map(.out) | add // 0),
+       subagent_runs: $nsub,
+       primary_model: (if length == 0 then "" else
+         (group_by(.model) | map({m: .[0].model, c: (map(.cost) | add)}) | max_by(.c) | .m) end)}' <<<"${ROWS}"
   exit 0
 fi
 

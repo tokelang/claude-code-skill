@@ -1,26 +1,29 @@
 ---
 name: tokelang-telemetry
 description: >
-  Turn Tokelang's opt-in usage ping on or off. OFF by default. When ON, one small ping per
-  finished session says that an install is in use — never prompt content, file paths, session ids,
-  costs or token counts. Toggling writes ~/.claude/.tokelang-telemetry.json.
+  Turn Tokelang's opt-in usage metrics on or off. OFF by default. When ON, one small ping per
+  finished session sends the meter's aggregate totals — never prompt content, file paths, session
+  ids or project names. Toggling writes ~/.claude/.tokelang-telemetry.json.
   Trigger: /tokelang-telemetry [on|off]
 ---
 
 # Telemetry (opt-in, off by default)
 
 Tokelang sends **nothing** unless you explicitly turn this on. When on, the SessionEnd hook sends one
-small ping per finished session, so the project can count how many installs are actually used.
+small ping per finished session, so the project can see how real Claude Code sessions spend tokens
+across installs.
 
 ## What is / isn't sent
 
-**Sent:** schema version, plugin version, output level and whether the router is on, coarse
-OS/arch, how many sessions this install has recorded, and a random `anon_id` (generated locally
-at opt-in, for de-duplicating installs). Three `*_saved` fields are always 0; they remain only
-because the endpoint's schema requires them.
+**Sent (numbers and short tags only):** the session's API call count; billed tokens split into
+fresh input, cache writes, cache reads and output; the list-price cost; how many subagents ran;
+whether the router is on; the model id with the largest cost share (e.g. `claude-opus-5-5`); plus
+plugin version, output level, coarse OS/arch, this install's session count and a random `anon_id`
+(generated locally at opt-in, for de-duplicating installs). Three legacy `*_saved` fields are
+always 0.
 
-**Never sent:** prompt text, responses, file paths, file names, session ids, repo info, costs,
-token counts, or anything derived from your content.
+**Never sent:** prompt text, responses, file paths, file names, session ids, project or repo
+names, or anything derived from your content.
 
 Endpoint: `https://tokelang.com/v1/telemetry` (override with `TOKELANG_TELEMETRY_ENDPOINT`).
 The ping is best-effort: it needs `curl`, is capped at 3s, and is fired detached so it can

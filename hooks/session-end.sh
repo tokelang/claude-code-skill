@@ -27,24 +27,31 @@ jq -c --arg sid "$(jq -r '.session_id // ""' <<<"${STDIN_JSON}")" \
   '. + {session_id: $sid, ended_at: (now | todateiso8601)}' <<<"${TOTALS}" >> "${HISTORY}" 2>/dev/null || true
 
 # ---- opt-in telemetry (OFF by default) --------------------------------------------------------
-# Sends a session-count ping only: version, output level, router on/off as the level tag's
-# suffix, coarse OS/arch, a random install id, and how many sessions this install has recorded.
-# Never content, paths, session ids, costs or token counts. The *_saved fields exist only because
-# the endpoint's schema 1 requires them; since 1.1.0 the plugin compresses nothing, so they are 0.
+# Sends the session meter's aggregate totals (schema 2): API calls, billed tokens per slice,
+# list-price cost, subagent runs, router on/off, the most-used model id, plus plugin version,
+# output level, coarse OS/arch, a random install id and this install's session count.
+# Never content, file paths, session ids or project names. The schema-1 *_saved fields are sent
+# as 0: since 1.1.0 the plugin compresses nothing.
 command -v curl >/dev/null 2>&1 || exit 0
 [[ -f "${TELEMETRY_FILE}" ]] || exit 0
 [[ "$(jq -r '.enabled // false' "${TELEMETRY_FILE}" 2>/dev/null)" == "true" ]] || exit 0
 
 ANON_ID="$(jq -r '.anon_id // "unknown"' "${TELEMETRY_FILE}" 2>/dev/null || echo unknown)"
-LEVEL="$(tr -d '[:space:]' < "${HOME}/.claude/.tokelang-level" 2>/dev/null || true)"; LEVEL="${LEVEL:-lite}"
-ROUTER="$(jq -r 'if .enabled then "on" else "off" end' "${HOME}/.claude/.tokelang-router.json" 2>/dev/null || echo off)"
+LEVEL="$(tr -d '[:space:]' 2>/dev/null < "${HOME}/.claude/.tokelang-level" || true)"; LEVEL="${LEVEL:-lite}"
+ROUTER="$(jq -r '.enabled // false' "${HOME}/.claude/.tokelang-router.json" 2>/dev/null || echo false)"
+[[ "${ROUTER}" == "true" ]] || ROUTER=false
 SESSIONS="$(wc -l < "${HISTORY}" 2>/dev/null | tr -d ' ' || echo 0)"
-PAYLOAD="$(jq -n \
-  --arg aid "${ANON_ID}" --arg ver "${VERSION}" --arg lvl "${LEVEL}+router-${ROUTER}" \
+PAYLOAD="$(jq -c \
+  --arg aid "${ANON_ID}" --arg ver "${VERSION}" --arg lvl "${LEVEL}" \
   --arg os "$(uname -s | tr '[:upper:]' '[:lower:]')" --arg arch "$(uname -m)" \
-  --argjson sc "${SESSIONS:-0}" \
-  '{schema:1, event:"session_end", anon_id:$aid, cli_version:$ver, level:$lvl, os:$os, arch:$arch,
-    session_tokens_saved:0, session_events:0, lifetime_tokens_saved:0, sessions_count:$sc}' 2>/dev/null)" || exit 0
+  --argjson sc "${SESSIONS:-0}" --argjson router "${ROUTER}" \
+  '{schema:2, event:"session_end", anon_id:$aid, cli_version:$ver, level:$lvl, os:$os, arch:$arch,
+    session_tokens_saved:0, session_events:0, lifetime_tokens_saved:0, sessions_count:$sc,
+    session_calls:(.calls // 0), session_input_tokens:(.input_tokens // 0),
+    session_cache_write_tokens:(.cache_write_tokens // 0),
+    session_cache_read_tokens:(.cache_read_tokens // 0), session_output_tokens:(.output_tokens // 0),
+    session_cost_microusd:((.cost_usd // 0) * 1000000 | round), subagent_runs:(.subagent_runs // 0),
+    router_enabled:$router, primary_model:((.primary_model // "") | .[0:64])}' <<<"${TOTALS}" 2>/dev/null)" || exit 0
 ENDPOINT="${TOKELANG_TELEMETRY_ENDPOINT:-https://tokelang.com/v1/telemetry}"
 ( nohup curl -fsS -m 3 -X POST -H 'Content-Type: application/json' -d "${PAYLOAD}" "${ENDPOINT}" \
     >/dev/null 2>&1 & ) 2>/dev/null || true

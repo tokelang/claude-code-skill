@@ -21,8 +21,10 @@
 **Changed**
 - Router: relays every worker result in full, resumes the worker for follow-ups instead of
   respawning, and never overrides the worker model under fixed routing.
-- Telemetry (still opt-in, off by default) sends one session-count ping per finished session. It no
-  longer sends savings counts.
+- Telemetry (still opt-in, off by default) sends the meter's aggregate totals once per finished
+  session (schema 2): API calls, billed tokens per slice, list-price cost, subagent runs, router
+  on/off and the most-used model id. Never content, paths, session ids or project names. Needs the
+  server's schema-2 endpoint; an older server ignores the extra fields.
 - The npx installer copies files only and replaces an older install in place.
 
 ## 1.0.1 — 2026-07-02
