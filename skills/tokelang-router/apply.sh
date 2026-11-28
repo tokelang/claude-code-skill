@@ -100,7 +100,7 @@ status() {
   echo "tokelang-router config (${CONFIG}):"
   jq -r '"  enabled        : \(.enabled)\n  router_model   : \(.router_model)\n  router_effort  : \(.router_effort // "medium")\n  routing        : \(.routing // "fixed")\n  worker_model   : \(.worker_model)\n  worker_effort  : \(.worker_effort)\n  worker_max_turns: \(.worker_max_turns // "(unset)")"' "${CONFIG}"
   echo "  session agent  : ${agent}   (settings.json .agent)"
-  echo "  output level   : ${level}   (Task-brief compression; keep lite/full)"
+  echo "  output level   : ${level}   (/tokelang-output)"
   [[ "$(cfg_get enabled)" == "true" ]] && echo "  -> ON next session. Or this session: claude --agent tokelang-router" \
                                        || echo "  -> OFF. Enable: /tokelang-router on"
 }

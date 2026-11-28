@@ -1,22 +1,20 @@
 # Contributing to Tokelang (Claude Code skill)
 
-Thanks for your interest. This skill is part of the broader Tokelang project — a token-efficient compression middleware for LLM workflows.
+Thanks for your interest. This plugin is part of the Tokelang project, which works on cutting the token cost of LLM workflows.
 
 ## What can be contributed
 
 - Bug reports — anything that breaks or behaves unexpectedly
 - Documentation improvements — clearer install instructions, better examples
 - Hook improvements — bug fixes, performance fixes, edge-case handling
-- Sub-skill additions — new slash commands that don't conflict with the existing five
+- Sub-skill additions — new slash commands that don't conflict with the existing four
 - Testing on platforms we don't have — Windows + various WSL flavors especially
 
 ## What stays out of scope (for this repo)
 
 These are intentionally out of scope here because they live elsewhere:
 
-- **Engine changes** — those belong in [`tokelang-core`](https://github.com/tokelang/tokelang-core).
-- **CLI changes** — those belong in [`tokelang-cli`](https://github.com/tokelang/tokelang-cli).
-- **VS Code extension** — that's [`vscode-extension`](https://github.com/tokelang/vscode-extension).
+- **Compression engine changes** — those belong in [`tokelang-core`](https://github.com/tokelang/tokelang-core). This plugin does not use the engine since 1.1.0.
 
 If you're unsure where something belongs, open an issue here and we'll redirect.
 
@@ -29,7 +27,7 @@ Include:
 3. Operating system + architecture
 4. Steps to reproduce
 5. Expected vs. actual behavior
-6. If relevant: a minimal context file or prompt that triggers the bug
+6. If relevant: the output of `/tokelang-stats` or the hook event that misbehaved
 
 For security issues: see [SECURITY.md](SECURITY.md). **Do not file security issues as public GitHub issues.**
 
@@ -56,7 +54,7 @@ By signing, you certify that you wrote the contribution OR have the right to sub
 
 ## Code style
 
-- Bash scripts: shellcheck-clean (`shellcheck hooks/*.sh statusline/*.sh`). No shellcheck-disable lines unless explicitly justified in a comment.
+- Bash scripts: shellcheck-clean (`shellcheck hooks/*.sh skills/*/*.sh`). No shellcheck-disable lines unless explicitly justified in a comment.
 - SKILL.md files: keep the frontmatter `description` under 500 characters.
 - Markdown: standard CommonMark; no HTML unless absolutely necessary.
 

@@ -1,25 +1,29 @@
 ---
 name: tokelang-telemetry
 description: >
-  Turn Tokelang's opt-in usage metrics on or off. OFF by default. When ON, only AGGREGATE
-  token-savings counts are sent (per session) — never prompt content, file paths, or session
-  ids. Toggling writes ~/.claude/.tokelang-telemetry.json. Trigger: /tokelang-telemetry [on|off]
+  Turn Tokelang's opt-in usage metrics on or off. OFF by default. When ON, one small ping per
+  finished session sends the meter's aggregate totals — never prompt content, file paths, session
+  ids or project names. Toggling writes ~/.claude/.tokelang-telemetry.json.
+  Trigger: /tokelang-telemetry [on|off]
 ---
 
 # Telemetry (opt-in, off by default)
 
-Tokelang sends **nothing** unless you explicitly turn this on. When on, the Stop hook sends one
-small aggregate ping per session so the project can see real-world savings in the aggregate.
+Tokelang sends **nothing** unless you explicitly turn this on. When on, the SessionEnd hook sends one
+small ping per finished session, so the project can see how real Claude Code sessions spend tokens
+across installs.
 
 ## What is / isn't sent
 
-**Sent (aggregate only):** schema version, CLI version, level, coarse OS/arch, this session's
-`tokens_saved` + event count, and lifetime `tokens_saved` + session count, plus a random
-`anon_id` (generated locally at opt-in, for de-duplicating installs).
+**Sent (numbers and short tags only):** the session's API call count; billed tokens split into
+fresh input, cache writes, cache reads and output; the list-price cost; how many subagents ran;
+whether the router is on; the model id with the largest cost share (e.g. `claude-opus-5-5`); plus
+plugin version, output level, coarse OS/arch, this install's session count and a random `anon_id`
+(generated locally at opt-in, for de-duplicating installs). Three legacy `*_saved` fields are
+always 0.
 
-**Never sent:** prompt text, responses, file paths, file names, session ids, repo info, or
-anything derived from your content. The session sidecar the ping is built from only ever stores
-`surface,orig_tokens,comp_tokens,timestamp` per event — there is no content in it to leak.
+**Never sent:** prompt text, responses, file paths, file names, session ids, project or repo
+names, or anything derived from your content.
 
 Endpoint: `https://tokelang.com/v1/telemetry` (override with `TOKELANG_TELEMETRY_ENDPOINT`).
 The ping is best-effort: it needs `curl`, is capped at 3s, and is fired detached so it can
@@ -53,7 +57,6 @@ the user can decide.
 
 ## Notes
 
-- This is independent of the output-compression level. Turning the skill off (`/tokelang-output off`) does not
-  change telemetry; telemetry is governed solely by this file.
-- No metrics are sent for sessions with zero compression events (the Stop hook exits early when
-  there is no sidecar).
+- This is independent of the output level. `/tokelang-output off` does not change telemetry;
+  telemetry is governed solely by this file.
+- Nothing is sent for a session that made no API calls.

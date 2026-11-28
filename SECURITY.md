@@ -7,22 +7,22 @@
 Use one of:
 
 1. **GitHub Security Advisory** — go to the [Security tab](https://github.com/tokelang/claude-code-skill/security) of this repo and click "Report a vulnerability." Private disclosure flow built into GitHub.
-2. **Email** — security@tokelang.com (placeholder; update before launch). Encrypt with PGP if you have it: [pgp key TBD].
+2. **Email** — security@tokelang.com.
 
 Either channel reaches the maintainers privately.
 
 ## What we consider in-scope
 
 - Hook scripts that mishandle user input or shell-inject
-- Compression behavior that exfiltrates or transforms sensitive content unexpectedly
+- The meter or telemetry reading or sending anything beyond what the README describes
 - Privilege escalation via the plugin install path
 - Any way for a malicious context file to compromise Claude Code's host environment
-- Issues with the bundled `tokelang-cli` binary that affect security
+- The router guard failing open in a way that lets a worker run on a model the user did not allow
 
 ## Out of scope (please don't report)
 
-- Token-saving accuracy variance (this is a feature, not a security issue)
-- "Tokelang compresses my prompts and I don't like that" — that's `/tokelang-output off`, not a vulnerability
+- Meter cost figures that differ from your invoice (list prices, not your contract; report as a normal bug)
+- "I don't like the output style" — that's `/tokelang-output off`, not a vulnerability
 - Issues in dependencies that don't have a clear exploit path through this skill
 
 ## Response timeline

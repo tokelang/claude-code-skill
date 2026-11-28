@@ -1,7 +1,8 @@
 # Tokelang router profile (cheap-router / expensive-worker)
 
-> **Status: experimental, pending dogfood validation.** Not yet advertised in the main skill README.
-> This is a **cost-routing** feature (RouteLLM-adjacent), distinct from Tokelang's prompt-compression.
+> **Status: experimental, off by default.** Our July 2026 batch tests found it cheaper than a
+> single-model session at equal accuracy; those tests used the previous model generation and are
+> being re-run before we publish numbers. Measure your own sessions with `/tokelang-stats`.
 
 Two agents ship here:
 
@@ -29,9 +30,6 @@ Per project (default for every session in this repo) — add to `.claude/setting
 
 Launch `claude` normally (no `--agent`), or remove the `"agent"` key from settings.json.
 
-The output-compression level (`/tokelang-output`, stored in `~/.claude/.tokelang-level`) independently
-controls the deterministic Task-prompt compression hook (`pre-tool-use.sh`); keep it at `lite` or
-`full` so router→worker briefs get folded for free.
 
 ## Configure (`/tokelang-router`)
 
@@ -53,9 +51,14 @@ Router-model changes apply **next session**; worker model/effort/max-turns/routi
 **next spawn**. There is no context-window knob (the model fixes it at 200K) — `worker-max-turns` +
 brief curation are the real cost levers.
 
-**Routing modes:** `fixed` (default) = worker always on `worker-model`. `dynamic` = router picks the
-worker model per task (routine→sonnet, hard→opus, trivial→handled by the router itself) for bigger
-savings — validate quality in dogfood before trusting it on hard work.
+**Routing modes:** `fixed` (default) = worker always on `worker-model`; a PreToolUse guard rejects any
+worker spawn that tries to override the model. `dynamic` = router picks the worker model per task
+(routine→sonnet, hard→opus, trivial→handled by the router itself) for bigger savings; its
+mis-routing rate has not been measured yet.
+
+**Known limit:** the router sometimes answers a task itself when it judges the task too easy for the
+worker, even under `fixed`. It has been right when it did this, but it is not what `fixed` promises.
+Prefix a message with `!worker` to force delegation.
 
 **Per-turn override (no config):** start a message with `!worker` to force-delegate that turn, or
 `!direct` to make the cheap router handle it itself — overrides the router's call for that one turn.
@@ -75,8 +78,5 @@ savings — validate quality in dogfood before trusting it on hard work.
 - **Resume** (`SendMessage`) — iterative work where turn N builds on N-1. Keeps worker context so the
   router doesn't re-supply state; pays the CLAUDE.md tax once. Context regrows over a long thread.
 
-Next-session dogfood A/Bs these two against a plain-Opus baseline (see `I2_ROUTER_BUILD_PLAN.md` §5).
-
 ## Files
-- `tokelang-router.md`, `tokelang-worker.md` — canonical here (ship with the plugin).
-- Symlinked into the workspace `.claude/agents/` so `--agent` resolves them for dogfood with no drift.
+- `tokelang-router.md`, `tokelang-worker.md` — the two agent definitions shipped with the plugin.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tokelang output-compression dial applier.
+# Tokelang output-style dial applier.
 # Single deterministic entry point for the /tokelang-output skill. The model maps the user's
 # request to ONE of: (no arg | off | lite | full) and runs this script — it does the file write
 # so nothing is left to the model editing settings by hand.
@@ -7,7 +7,7 @@
 # Source of truth: ~/.claude/.tokelang-level  (a plain one-word file: off | lite | full)
 # NOTE: we deliberately do NOT write to ~/.claude/settings.json — Claude Code validates that file's
 # schema and rejects unknown keys like "tokelang.level". A dedicated dotfile has no such constraint.
-# The hooks (session-start / pre-tool-use / post-tool-use / stop) read this same file.
+# The hooks (session-start / prompt-style) read this same file.
 
 set -euo pipefail
 
@@ -28,13 +28,11 @@ show() {
   local l; l="$(read_level)"
   echo "tokelang-output: ${l}"
   if [[ "${l}" == "off" ]]; then
-    echo "  (inert — no compression, no style nudge)"
+    echo "  output style: none (inert)"
+  elif [[ "${l}" == "full" ]]; then
+    echo "  output style: terse — fragments ok, bullets and key:value preferred"
   else
-    local depth style
-    if [[ "${l}" == "full" ]]; then depth="default (deeper)"; style="terse"; else depth="context_file (conservative)"; style="concise"; fi
-    echo "  WebFetch/WebSearch results : compressed [${depth}]"
-    echo "  Subagent (Task) briefs     : compressed"
-    echo "  Output style               : ${style}"
+    echo "  output style: concise — answer first, no filler"
   fi
   echo "  file: ${LEVEL_FILE}"
 }

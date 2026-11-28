@@ -1,134 +1,91 @@
 # Tokelang for Claude Code
 
-> Compressed prompts make models think better. Not our claim — [arXiv:2604.00025](https://arxiv.org/abs/2604.00025).
+See where your Claude Code tokens and money go, and cut the biggest slice.
 
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE)
 
-Tokelang compresses tokens in your Claude Code session via a semantic validator that refuses any compression that drops meaning. Engine runs locally — your data never leaves your machine.
-
 ## What it does
 
-The skill compresses tokens at the surfaces Claude Code's plugin hooks can actually reach:
+| Command | What you get |
+|---|---|
+| `/tokelang-stats` | A meter for this session: billed tokens per model (fresh input, cache writes, cache reads, output), cost at Anthropic list prices, which slice cost the most, what your subagents cost, and a lifetime total. |
+| `/tokelang-output off\|lite\|full` | How concise Claude's replies are. `lite` (default) asks for answer-first replies with no filler; `full` asks for terse ones. |
+| `/tokelang-router on` | Optional. A cheap router model holds the conversation and hands real work to an expensive worker in a fresh context. Off by default. See [docs/router.md](docs/router.md). |
+| `/tokelang-telemetry on\|off` | Optional anonymous ping that an install is in use. Off by default. |
 
-- **Subagent invocations** (PreToolUse hook) — Task-tool prompt bodies.
-- **Tool results** (PostToolUse hook) — WebFetch / WebSearch output folded before it enters context. Code, diffs, and command output are never touched.
-- **Output style** — the full directive is defined once at session start (SessionStart, refreshed on every context compaction), then a tiny `[style: …]` tag is re-injected on **every prompt** (UserPromptSubmit) so it stays in force without re-sending the full text each turn.
+The commands run as local shell scripts with zero model turns, so checking the meter costs nothing.
 
-All three are controlled by one dial: **`/tokelang-output off｜lite｜full`** (default `lite`). It also ships an optional **cost router** (cheap-router / expensive-worker) — see below.
-
-> Compressing **every prompt you type** needs a proxy in front of the API, which a plugin hook can't do (hooks can't rewrite your raw input). That lives in a separate product, not this skill.
+Everything is plain shell and Markdown you can read in this repo. There is no binary, no network call (unless you turn telemetry on), and nothing rewrites your prompts, files or tool results.
 
 ## Install
 
-```bash
-npx @tokelang-lite/claude-code-skill
-```
-
-Installs to `~/.claude/skills/tokelang/` — downloads the matching engine binary and verifies its SHA-256. That's it: start a new Claude Code session and the skill is active at **`lite`** (subagent + tool-result compression at a conservative depth + a concise output-style nudge). Slash commands available.
-
-## What runs where
+In Claude Code 2.1.275 or later, in one step:
 
 ```
-              ── SessionStart hook: full style directive defined once (refreshed on compaction)
-              ── UserPromptSubmit hook: tiny "[style: concise]" tag re-injected every prompt
-              ── PreToolUse hook (Task): subagent prompt compressed before the subagent sees it
-              ── PostToolUse hook (WebFetch/WebSearch): tool result folded before it enters context
-              │
-              ▼
-Model responds:  brief, focused answer (because the style guide nudged it)
-              │
-              ▼
-You see:     model's response
-
-(meanwhile the statusline shows a running savings counter)
+/plugin install tokelang --marketplace tokelang/claude-code-skill
 ```
 
-## How to turn it down or off
-
-| Want | Action |
-|---|---|
-| Loaded but doing nothing | `/tokelang-output off` |
-| Gentle (default) | `/tokelang-output lite` |
-| More aggressive | `/tokelang-output full` |
-| Usage metrics (opt-in) | `/tokelang-telemetry on` / `off` — **off by default**; aggregate counts only, never content |
-| Uninstall skill | `rm -rf ~/.claude/skills/tokelang` |
-
-The compression level persists in `~/.claude/.tokelang-level` (a one-word file), set via `/tokelang-output`.
-
-## Cost router (optional, off by default)
-
-The skill also ships a **cheap-router / expensive-worker** pair of agents. A Haiku router holds your
-conversation cheaply and delegates the real reasoning to an Opus worker that only ever sees a
-curated, compressed brief — so the expensive model isn't re-reading your whole growing history every
-turn. Trivial turns the router handles inline; it never spawns the worker for them.
+Or from your shell:
 
 ```bash
-/tokelang-router on          # enable (takes effect next session, or: claude --agent tokelang-router)
-/tokelang-router off         # back to normal
-/tokelang-router status      # show current config
-/tokelang-router preset balanced   # max-savings | balanced | quality
+claude plugin marketplace add tokelang/claude-code-skill
+claude plugin install tokelang@tokelang
 ```
 
-Per-turn overrides while on: prefix a message with `!worker` to force delegation, or `!direct` to
-force the cheap router to answer itself.
+Needs `jq` on your PATH ([jqlang.org](https://jqlang.org)).
 
-**When it pays off:** bigger, agentic tasks. In dogfood measurement it won every profile tested at
-equal accuracy — medium build −46%, large-context change −60%, long multi-feature build −48% — by
-cutting the Opus-seat tokens 48–72%. On trivial one-shot prompts it roughly breaks even, so it's built
-to down-route those and it's off by default. Turn it on when your task is bigger than a quick edit.
+Without the plugin system: `npx @tokelang-lite/claude-code-skill` copies the same files to `~/.claude/skills/tokelang/`. Use one install method, not both, or every hook runs twice.
 
-Ships with `routing: fixed` (Opus worker). Dynamic worker-model routing (`/tokelang-router routing
-dynamic`) is **experimental** — its mis-routing rate isn't measured yet, so leave it fixed for now.
+## The meter
 
-## Why brevity helps the model
+```
+Tokelang meter — this session
+  Billed usage the API reported, priced at Anthropic list prices. On a subscription this is
+  what the usage would cost on the API, not what you pay.
 
-Hakim 2026 found that constraining large models to brief responses **improves accuracy by 26 percentage points** on hard reasoning benchmarks — and **reverses performance hierarchies** between small and large models. The mechanism: verbose generation introduces overelaboration errors. Strip the verbosity, the reasoning improves.
+  model                calls  fresh in  cache write  cache read   output      cost
+  claude-opus-5           33        62        73.3k       2.68M    20.3k     $2.58
+  claude-sonnet-5         29      1.2k       130.4k       1.89M    21.4k     $0.97
+  total                   62                                                 $3.55
 
-Tokelang is the productionized version of that finding. We compress the context, subagent prompts, and tool results the model has to read so it isn't burning attention on verbose English, and we nudge it (via style-guide injection) to respond briefly so it doesn't overelaborate.
+  Where the money went: cache reads 48% · cache writes 31% · output 20% · fresh input 0%
+  Subagents: 1 run, $0.72 of the total
+  Biggest slice is re-reading context. Shorter sessions (/clear between tasks) or delegating big reads to a subagent cut it.
+```
 
-## What gets compressed vs preserved
+Claude Code already records the usage the API reports for every request in your session transcript. The meter adds those up (each request once, subagents included) and prices them. Cache writes cost 1.25x the input price for the 5-minute cache and 2x for the 1-hour cache; cache reads cost 0.1x. Prices in the script are Anthropic's list prices as of November 2026; a model without a price on file is shown but not priced.
 
-**Compressed** (when validator passes): articles (`a`, `the`), filler (`just`, `really`), pleasantries (`sure`, `of course`), hedging (`maybe`, `it might be worth`), prose connectives (`however`, `furthermore`), redundant phrasing (`in order to` → `to`).
+In most agentic sessions, the text you type is a few percent of the bill. Re-reading the cached context and the model's output are most of it. That is why this plugin measures first.
 
-**Always preserved exactly** (hard zones): negations (`not`, `never`, `only`), numbers and thresholds (`$5000`, `0.85`, `500ms`), code blocks (fenced + indented), URLs, file paths, command literals, regex literals (`\d{4}`), template placeholders (`{VAR}`), quoted strings, contract vocabulary (`shall`, `must`, `required`, `strictly`).
+## The router
 
-## Vs. Caveman and others
+The router is the one feature here that changes how much a session costs, rather than measuring or nudging it. It is off by default and marked experimental:
 
-| | Tokelang skill | Caveman | LLMLingua / SynthLang |
-|---|---|---|---|
-| Engine runs locally | ✅ | ❌ (Claude API call per file) | ✅ |
-| Semantic validator | ✅ (0.85 / 0.90 recall floor + protected spans) | ❌ (structural only) | ❌ |
-| Subagent-input compression | ✅ (PreToolUse hook) | ❌ | ❌ |
-| Tool-result compression | ✅ (PostToolUse hook) | ❌ | ❌ |
-| Context-file compression | ✅ | ✅ | partial |
-| Output style guide | ✅ | ✅ | ❌ |
-| Cost router (cheap-router / expensive-worker) | ✅ | ❌ | ❌ |
-| Open source license | Apache 2.0 (patent grant) | MIT | varies |
-| Patent-backed IP | ✅ (IP India 2025-10-06) | — | — |
+- In our July 2026 batch tests it was cheaper than a single-model session at equal accuracy, but those tests used the previous model generation. We will publish numbers and the test harness once they are re-run on current models.
+- With `routing: fixed` (the default) a hook rejects any attempt by the router to run the worker on a different model.
+- The router sometimes answers a task itself when it judges the task too easy for the worker. Start a message with `!worker` to force delegation.
 
-The differentiator that matters: **the semantic validator** — every fold is checked for meaning-recall and protected spans before it's applied, so a compression that would drop a negation, number, or code span is rejected and the original passes through unchanged.
+Details and settings: [docs/router.md](docs/router.md).
+
+## Upgrading from 1.0.x
+
+Version 1.0.x compressed subagent prompts and WebFetch/WebSearch results with a downloaded engine binary. We removed both in 1.1.0. In our own testing the compression changed a quoted string in a subagent brief, and the subagent built the wrong file. The measured saving was a small share of a session's cost, which did not justify that risk. The 1.0.x statusline savings counter went with them, since there is nothing left for it to count.
+
+Upgrading from the npx install: run `npx @tokelang-lite/claude-code-skill` again. It replaces the folder and deletes the files 1.0.x left in `~/.claude`.
 
 ## Privacy
 
-- The engine runs locally — no network calls during compression (the binary is downloaded once at install, then never phones home)
-- Telemetry is **opt-in and off by default.** Turn it on/off with `/tokelang-telemetry on|off` (state in `~/.claude/.tokelang-telemetry.json`). When on, the Stop hook sends one aggregate ping per session: schema/CLI version, level, coarse OS/arch, this session's `tokens_saved` + event count, lifetime totals, and a locally-generated random `anon_id`. **Never** prompt text, responses, file paths, or session ids — the metrics are built from a sidecar that only stores `surface,orig,comp,timestamp` per event, so there is no content in it to send.
-- Hosted API at tokelang.com is a *separate product* used by the dashboard
+Everything runs on your machine. The meter reads transcripts Claude Code already keeps. The only network call is the opt-in telemetry ping; run `/tokelang-telemetry` to see exactly what it sends.
+
+## Uninstall
+
+```bash
+claude plugin uninstall tokelang@tokelang      # marketplace install
+rm -rf ~/.claude/skills/tokelang               # npx install
+```
+
+Local state: `~/.claude/.tokelang-level`, `.tokelang-router.json`, `.tokelang-telemetry.json` and `.tokelang-meter-history.jsonl`. Delete them for a full reset.
 
 ## License
 
-Apache 2.0 with explicit patent grant. See [LICENSE](LICENSE).
-
-Code is yours to use, modify, fork, and ship in commercial products. The name **Tokelang™** and the logo are reserved — see [TRADEMARKS.md](TRADEMARKS.md).
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). DCO sign-off required (`git commit -s`).
-
-## Status
-
-v1.0.0 is the first OSS release (planned 2026-Q3). Companion projects:
-
-- [`tokelang-core`](https://github.com/tokelang/tokelang-core) — the Rust engine crate
-- [`vscode-extension`](https://github.com/tokelang/vscode-extension) — for Cursor / Windsurf / Copilot / Cline users
-
-Hosted dashboard + paid API at [tokelang.com](https://tokelang.com).
+Apache 2.0. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
